@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Surviv 2P - Battle Royale</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===== MENU / LOBBY ===== -->
+<div id="menu-screen">
+  <div class="menu-bg"></div>
+  <div class="menu-container">
+    <h1 class="game-title">⚔️ SURVIV 2P</h1>
+    <p class="game-subtitle">Battle Royale 2D · P2P Trực Tiếp Qua PeerJS</p>
+
+    <div class="menu-card">
+      <label class="input-label">Tên Nhân Vật</label>
+      <input type="text" id="player-name" placeholder="Nhập tên của bạn..." maxlength="16" value="Chiến Binh">
+
+      <div class="divider"></div>
+
+      <label class="input-label">Chủ Phòng (Vào Map Chơi Ngay)</label>
+      <button class="btn btn-primary" id="btn-create">🏠 Tạo Phòng</button>
+
+      <div class="divider"></div>
+
+      <label class="input-label">Vào Phòng Bạn Bè</label>
+      <div class="join-row">
+        <input type="text" id="room-code-input" placeholder="Nhập mã phòng..." maxlength="6" style="text-transform:uppercase">
+        <button class="btn btn-secondary" id="btn-join">🚀 Vào Phòng</button>
+      </div>
+      <div id="lobby-error" class="lobby-error" style="display:none"></div>
+
+      <div class="divider"></div>
+
+      <label class="input-label">Tùy Chọn Trận Đấu</label>
+      <div class="option-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="bot-enabled" checked>
+          <span class="toggle-track"></span>
+          <span>Bật Bot AI (bắn tập / đấu chung)</span>
+        </label>
+      </div>
+      <div class="option-row">
+        <label class="toggle-label">
+          <input type="checkbox" id="mobile-mode">
+          <span class="toggle-track"></span>
+          <span>Chế Độ Điện Thoại (Joystick Ảo)</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="menu-hint">
+      PC: WASD/Mũi tên di chuyển · Chuột ngắm & bắn · R nạp đạn · F nhặt đồ · 1-4 vũ khí · 5-7/H dùng máu · G đổi lựu đạn · M bản đồ
+    </div>
+  </div>
+</div>
+
+<!-- ===== LOADING SCREEN ===== -->
+<div id="loading-screen" style="display:none">
+  <div class="loading-content">
+    <div class="loading-spinner"></div>
+    <div id="loading-text">Đang kết nối...</div>
+  </div>
+</div>
+
+<!-- ===== GAME SCREEN ===== -->
+<div id="game-screen" style="display:none">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD -->
+  <div id="hud">
+    <!-- Top-left minimap -->
+    <div id="minimap-container">
+      <canvas id="minimap-canvas" width="150" height="150"></canvas>
+      <div class="minimap-meta">
+        <span id="alive-count">👥 Còn sống: 1</span>
+      </div>
+      <div id="zone-timer"></div>
+    </div>
+
+    <!-- Top-center Room Banner (visible for Host while waiting / when connected) -->
+    <div id="room-banner" style="display:none">
+      <div class="rb-row">
+        <span class="rb-label">Mã Phòng:</span>
+        <span class="rb-code" id="hud-room-code">-----</span>
+        <button class="rb-copy" id="hud-btn-copy" title="Sao chép mã phòng">📋 Copy</button>
+      </div>
+      <div class="rb-status" id="hud-room-status">⏳ Đang tạo kết nối P2P...</div>
+    </div>
+
+    <!-- Top-right utilities & Kill feed -->
+    <div id="hud-top-right">
+      <div id="quick-controls">
+        <button class="qc-btn" id="btn-toggle-map" onclick="Game.toggleMap()" title="Mở bản đồ (M)">🗺️</button>
+        <button class="qc-btn" id="btn-toggle-mobile" onclick="Game.toggleControlMode()" title="Đổi PC / Điện thoại">📱</button>
+        <button class="qc-btn" id="btn-toggle-sound" onclick="Game.toggleMute()" title="Bật / Tắt âm thanh">🔊</button>
+      </div>
+      <div id="killfeed"></div>
+    </div>
+
+    <div id="zone-warning"></div>
+    <div id="reload-indicator"></div>
+
+    <!-- Interaction prompt -->
+    <div id="interact-prompt" style="display:none">
+      <div id="interact-text">Nhấn F để nhặt</div>
+    </div>
+
+    <!-- Bottom HUD bar -->
+    <div id="hud-bottom">
+      <!-- Health, Armor, Gear & Consumables -->
+      <div id="health-armor-box">
+        <div class="stat-row">
+          <span class="stat-icon">❤️</span>
+          <div class="bar-bg"><div id="hp-bar" class="bar hp-fill"></div></div>
+          <span id="hp-text" class="stat-value">100</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-icon">🛡️</span>
+          <div class="bar-bg"><div id="armor-bar" class="bar armor-fill"></div></div>
+          <span id="armor-text" class="stat-value">0</span>
+        </div>
+        <div class="stat-row">
+          <span class="stat-icon">⚡</span>
+          <div class="bar-bg"><div id="boost-bar" class="bar boost-fill"></div></div>
+        </div>
+        <div id="gear-row">
+          <span id="eq-helmet" title="Mũ">⛑️-</span>
+          <span id="eq-armor" title="Giáp">🦺-</span>
+          <span id="eq-bag" title="Ba lô">🎒1</span>
+          <span id="eq-scope" title="Ống ngắm">🔭1x</span>
+        </div>
+        <div id="consumables-row">
+          <button class="med-btn" onclick="Game.useMed('bandage')" title="Băng gạc (Phím 5)">🩹 <span id="med-bandage-cnt">1</span></button>
+          <button class="med-btn" onclick="Game.useMed('medkit')" title="Túi cứu thương (Phím 6)">💊 <span id="med-medkit-cnt">0</span></button>
+          <button class="med-btn" onclick="Game.useMed('soda')" title="Nước tăng lực (Phím 7)">🥤 <span id="med-soda-cnt">0</span></button>
+        </div>
+      </div>
+
+      <!-- Weapon slots: 2 primary + 1 melee + 1 grenade -->
+      <div id="weapon-slots">
+        <div class="weapon-slot empty" id="slot-0" onclick="Game.switchWeapon(0)">
+          <span class="slot-num">1</span>
+          <div class="slot-icon" id="slot-icon-0">—</div>
+          <div class="slot-name" id="slot-name-0">Trống</div>
+          <div class="slot-ammo" id="slot-ammo-0"></div>
+        </div>
+        <div class="weapon-slot empty" id="slot-1" onclick="Game.switchWeapon(1)">
+          <span class="slot-num">2</span>
+          <div class="slot-icon" id="slot-icon-1">—</div>
+          <div class="slot-name" id="slot-name-1">Trống</div>
+          <div class="slot-ammo" id="slot-ammo-1"></div>
+        </div>
+        <div class="weapon-slot active" id="slot-2" onclick="Game.switchWeapon(2)">
+          <span class="slot-num">3</span>
+          <div class="slot-icon" id="slot-icon-2">🤛</div>
+          <div class="slot-name" id="slot-name-2">Nắm Đấm</div>
+          <div class="slot-ammo" id="slot-ammo-2"></div>
+        </div>
+        <div class="weapon-slot" id="slot-3" onclick="Game.switchWeapon(3)">
+          <span class="slot-num">4</span>
+          <div class="slot-icon" id="slot-icon-3">💣</div>
+          <div class="slot-name" id="slot-name-3">Lựu Đạn</div>
+          <div class="slot-ammo" id="slot-ammo-3">×1</div>
+        </div>
+      </div>
+
+      <!-- Ammo counts -->
+      <div id="ammo-box">
+        <div class="ammo-row"><span class="ammo-type a9mm">9mm</span><span id="ammo-9mm">0</span></div>
+        <div class="ammo-row"><span class="ammo-type a762">7.62</span><span id="ammo-762">0</span></div>
+        <div class="ammo-row"><span class="ammo-type a556">5.56</span><span id="ammo-556">0</span></div>
+        <div class="ammo-row"><span class="ammo-type a12g">12g</span><span id="ammo-12g">0</span></div>
+      </div>
+    </div>
+
+    <!-- Map overlay -->
+    <div id="map-overlay" style="display:none">
+      <canvas id="map-canvas"></canvas>
+      <button onclick="Game.toggleMap()" class="map-close-btn">✕ Đóng (M)</button>
+    </div>
+  </div>
+
+  <!-- Mobile controls -->
+  <div id="mobile-controls" style="display:none">
+    <canvas id="joystick-left" class="joystick-canvas"></canvas>
+    <canvas id="joystick-right" class="joystick-canvas"></canvas>
+    <div id="mobile-buttons">
+      <button class="mb-btn" id="mb-reload" ontouchstart="event.preventDefault(); Game.reloadWeapon()" onclick="Game.reloadWeapon()">🔄<br><small>Nạp</small></button>
+      <button class="mb-btn" id="mb-pickup" ontouchstart="event.preventDefault(); Game.interact()" onclick="Game.interact()">📦<br><small>Nhặt</small></button>
+      <button class="mb-btn" id="mb-switch" ontouchstart="event.preventDefault(); Game.cycleMobile()" onclick="Game.cycleMobile()">🔃<br><small>Đổi</small></button>
+      <button class="mb-btn" id="mb-heal" ontouchstart="event.preventDefault(); Game.useHeal()" onclick="Game.useHeal()">💊<br><small>Máu</small></button>
+    </div>
+  </div>
+</div>
+
+<div id="damage-flash"></div>
+
+<!-- ===== GAME OVER ===== -->
+<div id="gameover-screen" style="display:none">
+  <div class="gameover-box">
+    <div id="gameover-title" class="gameover-title"></div>
+    <div id="gameover-subtitle" class="gameover-subtitle"></div>
+    <div id="gameover-stats" class="gameover-stats"></div>
+    <button class="btn btn-primary" onclick="location.reload()">🔄 Chơi Lại</button>
+  </div>
+</div>
+
+<!-- Scripts -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/map.js"></script>
+<script src="js/particles.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/network.js"></script>
+<script src="js/input.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
